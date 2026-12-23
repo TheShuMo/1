@@ -853,6 +853,10 @@
           <span><b>头像商店入口</b><small>默认关闭，仅对开发者显示</small></span>
           <button class="toggle" id="devShopToggle" type="button" role="switch" aria-checked="false" aria-label="头像商店入口"><span></span></button>
         </div>
+        <div class="dev-shop-row dev-novel-row">
+          <span><b>小说阅读器</b><small id="devNovelMeta">内置长篇 · 分章阅读</small></span>
+          <button class="dev-open-btn" id="devNovelBtn" type="button">打开</button>
+        </div>
       </section>
 
       <div class="nav-section">
@@ -879,6 +883,50 @@
         <iframe id="embeddedBrowserFrame" title="站内页面" src="about:blank" allow="autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write" referrerpolicy="no-referrer-when-downgrade" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-presentation"></iframe>
       </div>
     </section>
+  </section>
+
+
+  <!-- 小说阅读器：开发者面板内打开，分章阅读 -->
+  <section class="novel-reader" id="novelReader" role="dialog" aria-modal="true" aria-labelledby="novelBookTitle" hidden>
+    <div class="novel-shell">
+      <header class="novel-bar">
+        <button class="novel-icon-btn" id="novelBack" type="button" aria-label="关闭阅读器"><svg class="icon"><use href="#i-arrow"/></svg></button>
+        <div class="novel-bar-copy">
+          <b id="novelBookTitle">内置小说</b>
+          <small id="novelBarMeta">正在载入…</small>
+        </div>
+        <button class="novel-icon-btn" id="novelFontBtn" type="button" aria-label="调整字号" title="字号"><span class="novel-font-label">A</span></button>
+        <button class="novel-icon-btn" id="novelThemeBtn" type="button" aria-label="切换夜间模式" title="夜间模式"><svg class="icon"><use href="#i-spark"/></svg></button>
+        <button class="novel-icon-btn" id="novelTocBtn" type="button" aria-label="打开目录" title="目录"><svg class="icon"><use href="#i-library"/></svg></button>
+      </header>
+      <div class="novel-scroll" id="novelScroll" tabindex="0">
+        <div class="novel-page">
+          <h1 id="novelChapterTitle">正在展开书页…</h1>
+          <article class="novel-text" id="novelText"></article>
+          <div class="novel-end" id="novelEnd">
+            <span>本章完</span>
+            <button id="novelEndNext" type="button">下一章</button>
+          </div>
+        </div>
+      </div>
+      <footer class="novel-foot">
+        <button class="novel-nav-btn" id="novelPrev" type="button">上一章</button>
+        <div class="novel-progress">
+          <span id="novelProgressText">0%</span>
+          <i class="novel-progress-track"><b id="novelProgressBar"></b></i>
+        </div>
+        <button class="novel-nav-btn" id="novelNext" type="button">下一章</button>
+      </footer>
+      <aside class="novel-toc" id="novelToc" hidden>
+        <header>
+          <b>目录</b>
+          <span id="novelTocCount">0 章</span>
+          <button id="novelTocClose" type="button" aria-label="关闭目录"><svg class="icon"><use href="#i-close"/></svg></button>
+        </header>
+        <div class="novel-toc-search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="novelTocSearch" type="search" autocomplete="off" placeholder="搜索章节" aria-label="搜索章节" /></div>
+        <ol id="novelTocList"></ol>
+      </aside>
+    </div>
   </section>
 
   <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>

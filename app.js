@@ -66,7 +66,8 @@
     if (!word.cn) word.cn = '';
     if (!word.pos) word.pos = '';
   }
-  WORDS.forEach(deriveWordFields);
+  // 单文件版在构建期就写好了派生字段，启动时无需再算一遍。
+  if (!window.CET_WORDS_PREPARED) WORDS.forEach(deriveWordFields);
 
   var WORD_BY_ID = {};
   WORDS.forEach(function (word) { WORD_BY_ID[word.id] = word; });
@@ -1640,7 +1641,7 @@
   // Body lock
   // ─────────────────────────────────────────────────────
   function updateBodyLock() {
-    var locked = !$('#learnScreen').hidden || !$('#quizScreen').hidden || !$('#spellScreen').hidden || !$('#summaryScreen').hidden || !$('#navCenter').hidden || !!runtime.activeSheet;
+    var locked = !$('#learnScreen').hidden || !$('#quizScreen').hidden || !$('#spellScreen').hidden || !$('#summaryScreen').hidden || !$('#navCenter').hidden || !$('#novelReader').hidden || !!runtime.activeSheet;
     document.body.classList.toggle('is-locked', locked);
   }
 
@@ -2941,10 +2942,15 @@
         renderLibrary();
       });
     });
+    var searchTimer = 0;
     $('#wordSearch').addEventListener('input', function () {
-      runtime.query = this.value;
-      runtime.libraryLimit = 60;
-      renderLibrary();
+      var value = this.value;
+      window.clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(function () {
+        runtime.query = value;
+        runtime.libraryLimit = 60;
+        renderLibrary();
+      }, 80);
     });
     $('#wordSearch').addEventListener('search', function () {
       runtime.query = this.value;
@@ -3019,6 +3025,10 @@
       var unlocked = isShopUnlocked();
       toggle.classList.toggle('is-on', unlocked);
       toggle.setAttribute('aria-checked', unlocked ? 'true' : 'false');
+    }
+    var novelMeta = $('#devNovelMeta');
+    if (novelMeta) {
+      novelMeta.textContent = NOVEL_BOOK.title + ' · ' + (novelBook ? novelBook.chapters.length : NOVEL_BOOK.count) + ' 章';
     }
   }
 
@@ -3247,6 +3257,17 @@
 
   function handleGlobalKeydown(event) {
     if ($('#devGate').open) return;
+    if (!$('#novelReader').hidden) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (!$('#novelToc').hidden) $('#novelToc').hidden = true;
+        else closeNovel();
+        return;
+      }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); goNovelChapter(-1); return; }
+      if (event.key === 'ArrowRight') { event.preventDefault(); goNovelChapter(1); return; }
+      return;
+    }
     if (!$('#navCenter').hidden) {
       if (event.key === 'Escape') {
         closeNavCenter();
@@ -3320,6 +3341,359 @@
   }
 
   // ─────────────────────────────────────────────────────
+  // Novel reader (developer dock)
+  // ─────────────────────────────────────────────────────
+  var NOVEL_KEY = 'ciyue-cet-novel-v1';
+  var NOVEL_BOOK = { title: '败北女角太多了！', count: 152 };
+  var NOVEL_FONTS = [0.9, 1, 1.12, 1.26];
+  var novelBook = null;
+  var novelLoading = null;
+  var novelPrefs = null;
+  var novelFilter = '';
+  var novelSaveTimer = 0;
+  var novelScrollFrame = 0;
+
+  function loadNovelPrefs() {
+    var prefs = { i: 0, r: 0, font: 1, night: false };
+    try {
+      var raw = localStorage.getItem(NOVEL_KEY);
+      if (!raw) return prefs;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return prefs;
+      prefs.i = Math.max(0, Math.round(Number(parsed.i) || 0));
+      prefs.r = Math.min(1, Math.max(0, Number(parsed.r) || 0));
+      prefs.font = NOVEL_FONTS.indexOf(Number(parsed.font)) >= 0 ? Number(parsed.font) : 1;
+      prefs.night = parsed.night === true;
+    } catch (err) { /* 存储不可用时退回默认设置 */ }
+    return prefs;
+  }
+
+  function novelPref() {
+    if (!novelPrefs) novelPrefs = loadNovelPrefs();
+    return novelPrefs;
+  }
+
+  function saveNovelPrefs(prefs) {
+    try { localStorage.setItem(NOVEL_KEY, JSON.stringify(prefs)); } catch (err) { /* noop */ }
+  }
+
+  function novelEscape(text) {
+    return String(text == null ? '' : text).replace(/[&<>"]/g, function (ch) {
+      return ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : '&quot;';
+    });
+  }
+
+  // 小说正文用 gzip + GB18030 存放，体积约为纯文本的四分之一。
+  function inflateNovel(b64) {
+    if (typeof DecompressionStream !== 'function' || typeof Response !== 'function') {
+      return Promise.reject(new Error('unsupported'));
+    }
+    var binary = atob(b64);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream).arrayBuffer().then(function (buffer) {
+      return new Uint8Array(buffer);
+    });
+  }
+
+  function ensureNovel() {
+    if (novelBook) return Promise.resolve(novelBook);
+    if (novelLoading) return novelLoading;
+    var holder = $('#payload-novel');
+    var source;
+    if (holder) {
+      source = Promise.resolve(holder.textContent || '');
+    } else {
+      source = fetch('novel.b64', { cache: 'force-cache' }).then(function (response) {
+        if (!response.ok) throw new Error('novel ' + response.status);
+        return response.text();
+      });
+    }
+    novelLoading = source.then(function (text) {
+      var body = String(text || '').trim();
+      var meta = {};
+      if (body.charAt(0) === '{') {
+        var cut = body.indexOf('\n');
+        if (cut > 0) {
+          try { meta = JSON.parse(body.slice(0, cut)); } catch (err) { meta = {}; }
+          body = body.slice(cut + 1);
+        }
+      }
+      body = body.replace(/\s+/g, '');
+      return inflateNovel(body).then(function (bytes) {
+        var decoded = new TextDecoder('gb18030').decode(bytes);
+        var chapters = decoded.split('\u0002').map(function (chunk) {
+          var sep = chunk.indexOf('\u0001');
+          if (sep < 0) return { t: '', b: chunk };
+          return { t: chunk.slice(0, sep), b: chunk.slice(sep + 1) };
+        });
+        novelBook = { title: meta.book || NOVEL_BOOK.title, chapters: chapters };
+        return novelBook;
+      });
+    }).then(function (value) {
+      novelLoading = null;
+      return value;
+    }, function (err) {
+      novelLoading = null;
+      throw err;
+    });
+    return novelLoading;
+  }
+
+  function applyNovelPrefs() {
+    var reader = $('#novelReader');
+    if (!reader) return;
+    var prefs = novelPref();
+    reader.style.setProperty('--novel-fs', String(prefs.font));
+    reader.classList.toggle('is-night', !!prefs.night);
+  }
+
+  function updateNovelProgress() {
+    var scroll = $('#novelScroll');
+    if (!scroll) return;
+    var max = Math.max(1, scroll.scrollHeight - scroll.clientHeight);
+    var ratio = Math.min(1, Math.max(0, scroll.scrollTop / max));
+    var prefs = novelPref();
+    prefs.r = ratio;
+    var bar = $('#novelProgressBar');
+    if (bar) bar.style.width = (ratio * 100).toFixed(1) + '%';
+    var label = $('#novelProgressText');
+    if (label) {
+      var total = novelBook ? novelBook.chapters.length : 1;
+      var overall = ((prefs.i + ratio) / total) * 100;
+      label.textContent = '全书 ' + (overall < 0.05 ? '0.0' : overall.toFixed(1)) + '%';
+    }
+  }
+
+  function scheduleNovelSave() {
+    if (novelSaveTimer) return;
+    novelSaveTimer = window.setTimeout(function () {
+      novelSaveTimer = 0;
+      saveNovelPrefs(novelPref());
+    }, 700);
+  }
+
+  function markNovelToc(index) {
+    var list = $('#novelTocList');
+    if (!list) return;
+    var buttons = list.querySelectorAll('[data-novel-chapter]');
+    for (var i = 0; i < buttons.length; i++) {
+      var current = Number(buttons[i].getAttribute('data-novel-chapter')) === index;
+      buttons[i].classList.toggle('is-current', current);
+      if (current && !$('#novelToc').hidden && buttons[i].parentNode) {
+        try { buttons[i].parentNode.scrollIntoView({ block: 'center' }); } catch (err) { /* noop */ }
+      }
+    }
+  }
+
+  function buildNovelToc() {
+    if (!novelBook) return;
+    var list = $('#novelTocList');
+    if (!list) return;
+    var filter = novelFilter.trim().toLowerCase();
+    var rows = [];
+    novelBook.chapters.forEach(function (chapter, index) {
+      var title = chapter.t || ('第 ' + (index + 1) + ' 章');
+      if (filter && title.toLowerCase().indexOf(filter) < 0 && String(index + 1) !== filter) return;
+      rows.push('<li><button type="button" data-novel-chapter="' + index + '">' +
+        '<i>' + (index + 1) + '</i><span>' + novelEscape(title) + '</span></button></li>');
+    });
+    list.innerHTML = rows.length ? rows.join('') : '<li class="novel-toc-empty">没有匹配的章节</li>';
+    var count = $('#novelTocCount');
+    if (count) count.textContent = (filter ? rows.length + ' / ' : '') + novelBook.chapters.length + ' 章';
+    markNovelToc(novelPref().i);
+  }
+
+  function renderNovelChapter(index, ratio) {
+    if (!novelBook) return;
+    var prefs = novelPref();
+    var total = novelBook.chapters.length;
+    index = Math.max(0, Math.min(total - 1, Math.round(Number(index) || 0)));
+    var chapter = novelBook.chapters[index] || { t: '', b: '' };
+    prefs.i = index;
+    prefs.r = 0;
+    var body = String(chapter.b || '').replace(/\r/g, '');
+    var lines = body.split('\n');
+    for (var i = 0; i < lines.length; i++) lines[i] = '\u3000\u3000' + lines[i];
+    var title = $('#novelChapterTitle');
+    if (title) title.textContent = chapter.t || ('第 ' + (index + 1) + ' 章');
+    var text = $('#novelText');
+    if (text) text.textContent = lines.join('\n');
+    var meta = $('#novelBarMeta');
+    if (meta) meta.textContent = '第 ' + (index + 1) + ' / ' + total + ' 章 · ' + (body.length / 10000).toFixed(1) + ' 万字';
+    var prev = $('#novelPrev');
+    if (prev) prev.disabled = index <= 0;
+    var next = $('#novelNext');
+    if (next) next.disabled = index >= total - 1;
+    var endNext = $('#novelEndNext');
+    if (endNext) endNext.hidden = index >= total - 1;
+    var endBlock = $('#novelEnd');
+    if (endBlock) endBlock.hidden = false;
+    var scroll = $('#novelScroll');
+    if (scroll) scroll.scrollTop = 0;
+    updateNovelProgress();
+    markNovelToc(index);
+    if (ratio && scroll) {
+      window.requestAnimationFrame(function () {
+        var max = scroll.scrollHeight - scroll.clientHeight;
+        scroll.scrollTop = Math.max(0, max * ratio);
+        updateNovelProgress();
+      });
+    }
+    scheduleNovelSave();
+  }
+
+  function goNovelChapter(delta) {
+    if (!novelBook) return;
+    var index = novelPref().i + delta;
+    if (index < 0 || index >= novelBook.chapters.length) {
+      toast(delta < 0 ? '已经是第一章了' : '已经是最后一章了', { icon: '📖' });
+      return;
+    }
+    renderNovelChapter(index, 0);
+  }
+
+  function cycleNovelFont() {
+    var prefs = novelPref();
+    var index = NOVEL_FONTS.indexOf(prefs.font);
+    prefs.font = NOVEL_FONTS[(index + 1) % NOVEL_FONTS.length];
+    applyNovelPrefs();
+    saveNovelPrefs(prefs);
+    toast('字号 ' + Math.round(prefs.font * 100) + '%', { icon: '🔠' });
+  }
+
+  function openNovel() {
+    var reader = $('#novelReader');
+    if (!reader) return;
+    applyNovelPrefs();
+    reader.hidden = false;
+    updateBodyLock();
+    $('#novelToc').hidden = true;
+    var bookTitle = $('#novelBookTitle');
+    if (bookTitle) bookTitle.textContent = NOVEL_BOOK.title;
+    var barMeta = $('#novelBarMeta');
+    if (barMeta) barMeta.textContent = '正在展开书页…';
+    var chapterTitle = $('#novelChapterTitle');
+    if (chapterTitle) chapterTitle.textContent = '正在展开书页…';
+    var text = $('#novelText');
+    if (text) text.textContent = '';
+    var scroll = $('#novelScroll');
+    if (scroll) {
+      scroll.scrollTop = 0;
+      try { scroll.focus({ preventScroll: true }); } catch (err) { /* noop */ }
+    }
+    var prefs = novelPref();
+    ensureNovel().then(function (book) {
+      if (reader.hidden) return;
+      if (bookTitle) bookTitle.textContent = book.title;
+      buildNovelToc();
+      renderNovelChapter(prefs.i, prefs.r);
+    }).catch(function () {
+      if (barMeta) barMeta.textContent = '载入失败';
+      if (chapterTitle) chapterTitle.textContent = '无法打开内置小说';
+      if (text) {
+        text.textContent = typeof DecompressionStream === 'function'
+          ? '小说数据读取失败，请关闭后重新打开。'
+          : '当前浏览器版本过低（缺少解压能力），请更新浏览器后再试。';
+      }
+    });
+  }
+
+  function closeNovel() {
+    var reader = $('#novelReader');
+    if (!reader || reader.hidden) return;
+    saveNovelPrefs(novelPref());
+    reader.hidden = true;
+    $('#novelToc').hidden = true;
+    updateBodyLock();
+    var trigger = $('#devNovelBtn');
+    if (trigger) {
+      try { trigger.focus({ preventScroll: true }); } catch (err) { /* noop */ }
+    }
+  }
+
+  function bindNovelReader() {
+    var reader = $('#novelReader');
+    if (!reader) return;
+    var open = $('#devNovelBtn');
+    if (open) open.addEventListener('click', openNovel);
+    $('#novelBack').addEventListener('click', closeNovel);
+    $('#novelPrev').addEventListener('click', function () { goNovelChapter(-1); });
+    $('#novelNext').addEventListener('click', function () { goNovelChapter(1); });
+    $('#novelEndNext').addEventListener('click', function () { goNovelChapter(1); });
+    $('#novelFontBtn').addEventListener('click', cycleNovelFont);
+    $('#novelThemeBtn').addEventListener('click', function () {
+      var prefs = novelPref();
+      prefs.night = !prefs.night;
+      applyNovelPrefs();
+      saveNovelPrefs(prefs);
+      toast(prefs.night ? '夜间模式已开启' : '已切回日间模式', { icon: prefs.night ? '🌙' : '☀️' });
+    });
+
+    var toc = $('#novelToc');
+    $('#novelTocBtn').addEventListener('click', function () {
+      if (toc.hidden) {
+        novelFilter = '';
+        var search = $('#novelTocSearch');
+        if (search) search.value = '';
+        buildNovelToc();
+        toc.hidden = false;
+        markNovelToc(novelPref().i);
+      } else {
+        toc.hidden = true;
+      }
+    });
+    $('#novelTocClose').addEventListener('click', function () { toc.hidden = true; });
+    $('#novelTocList').addEventListener('click', function (event) {
+      var button = event.target.closest('[data-novel-chapter]');
+      if (!button) return;
+      toc.hidden = true;
+      renderNovelChapter(Number(button.getAttribute('data-novel-chapter')), 0);
+    });
+
+    var search = $('#novelTocSearch');
+    var searchTimer = 0;
+    if (search) {
+      search.addEventListener('input', function () {
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(function () {
+          novelFilter = search.value || '';
+          buildNovelToc();
+        }, 120);
+      });
+    }
+
+    var scroll = $('#novelScroll');
+    if (scroll) {
+      scroll.addEventListener('scroll', function () {
+        if (novelScrollFrame) return;
+        novelScrollFrame = window.requestAnimationFrame(function () {
+          novelScrollFrame = 0;
+          updateNovelProgress();
+          scheduleNovelSave();
+        });
+      }, { passive: true });
+
+      var touch = null;
+      scroll.addEventListener('touchstart', function (event) {
+        if (event.touches.length !== 1) return;
+        touch = { x: event.touches[0].clientX, y: event.touches[0].clientY, t: Date.now() };
+      }, { passive: true });
+      scroll.addEventListener('touchend', function (event) {
+        if (!touch) return;
+        var point = event.changedTouches[0];
+        var dx = point.clientX - touch.x;
+        var dy = point.clientY - touch.y;
+        var elapsed = Date.now() - touch.t;
+        touch = null;
+        if (elapsed > 700 || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+        goNovelChapter(dx < 0 ? 1 : -1);
+      }, { passive: true });
+    }
+  }
+
+  // ─────────────────────────────────────────────────────
   // Boot
   // ─────────────────────────────────────────────────────
   function registerServiceWorker() {
@@ -3329,12 +3703,21 @@
   }
 
   function boot() {
+    if (!WORDS.length) {
+      var stuck = $('#boot');
+      if (stuck) {
+        var label = stuck.querySelector('span:last-child');
+        if (label) label.textContent = '词库载入失败，请更新浏览器后重试。';
+      }
+      return;
+    }
     applyPerformanceMode();
     setupConfetti();
     bindCardGestures();
     bindEvents();
     initializePomodoro();
     bindDevAccess();
+    bindNovelReader();
     checkBadges(true);
     renderSettings();
     var initial = (location.hash || '').replace('#', '');
