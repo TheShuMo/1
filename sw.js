@@ -1,5 +1,5 @@
 /* 词跃 CET · 离线缓存（网络优先，离线兜底） */
-const CACHE = 'ciyue-cet-coins-v14';
+const CACHE = 'ciyue-cet-coins-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './words.js',
   './avatars.js',
   './app.js',
+  './pack.js',
   './manifest.webmanifest',
   './assets/icon.svg',
   './assets/icon-192.png',

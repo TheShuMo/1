@@ -312,7 +312,7 @@
       if (!word || !progress || !progress.seen) return;
       metrics.started++;
       if (word.lv === 6) metrics.six++;
-      if (progress.box >= 5) metrics.mastered++;
+      if (progress.box >= 4) metrics.mastered++;
     });
     return metrics;
   }
@@ -561,8 +561,11 @@
   }
   function masteredCount() {
     return Object.keys(state.words).filter(function (id) {
-      return WORD_BY_ID[id] && state.words[id] && state.words[id].box >= 5;
+      return WORD_BY_ID[id] && state.words[id] && state.words[id].box >= 4;
     }).length;
+  }
+  function learningCount() {
+    return Math.max(0, startedCount() - masteredCount());
   }
   function todayCount() { return Object.keys(state.today.wordIds).filter(function (id) { return !!WORD_BY_ID[id]; }).length; }
   function getLevel(xp) {
@@ -597,7 +600,7 @@
     var p = state.words[word.id];
     if (!p || !p.seen) return { key: 'new', label: '未学习' };
     if (isDue(p)) return { key: 'due', label: '待复习' };
-    if (p.box >= 5) return { key: 'mastered', label: '已掌握' };
+    if (p.box >= 4) return { key: 'mastered', label: '已掌握' };
     return { key: 'learning', label: '学习中' };
   }
   function markWordToday(id) {
@@ -1327,7 +1330,8 @@
     $('#xpToNext').textContent = '再得 ' + (XP_PER_LEVEL - levelProgress()) + ' XP 升级';
     $('#masteredCount').textContent = mastered;
     $('#masteredTotal').textContent = '/' + TOTAL.toLocaleString('en-US');
-    $('#masteredNote').textContent = '已点亮 ' + (mastered / TOTAL * 100).toFixed(1) + '% 词库';
+    var masteredPct = mastered / TOTAL * 100;
+    $('#masteredNote').textContent = '已点亮 ' + (masteredPct > 0 && masteredPct < 1 ? masteredPct.toFixed(2) : masteredPct.toFixed(1)) + '% · ' + learningCount() + ' 词在学';
     $('#dueCount').textContent = due;
     $('#dueNote').textContent = 'CET-' + level + (due ? ' · 已到期' : pool.nextDue ? ' · ' + relativeDue(pool.nextDue) : ' · 暂无到期词');
     $('#streakBig').textContent = streak;
@@ -1425,7 +1429,7 @@
       if (filter === '4' && word.lv !== 4) return false;
       if (filter === '6' && word.lv !== 6) return false;
       if (filter === 'due' && !isDue(state.words[word.id])) return false;
-      if (filter === 'mastered' && (!state.words[word.id] || state.words[word.id].box < 5)) return false;
+      if (filter === 'mastered' && (!state.words[word.id] || state.words[word.id].box < 4)) return false;
       if (!query) return true;
       return word.w.toLowerCase().indexOf(query) >= 0 ||
         word.m.toLowerCase().indexOf(query) >= 0 ||
@@ -1641,7 +1645,10 @@
   // Body lock
   // ─────────────────────────────────────────────────────
   function updateBodyLock() {
-    var locked = !$('#learnScreen').hidden || !$('#quizScreen').hidden || !$('#spellScreen').hidden || !$('#summaryScreen').hidden || !$('#navCenter').hidden || !$('#novelReader').hidden || !!runtime.activeSheet;
+    var navCenter = $('#navCenter');
+    var novelReader = $('#novelReader');
+    var locked = !$('#learnScreen').hidden || !$('#quizScreen').hidden || !$('#spellScreen').hidden || !$('#summaryScreen').hidden ||
+      (!!navCenter && !navCenter.hidden) || (!!novelReader && !novelReader.hidden) || !!runtime.activeSheet;
     document.body.classList.toggle('is-locked', locked);
   }
 
@@ -2875,49 +2882,6 @@
     });
     $('#sheetStudyBtn').addEventListener('click', startSingleWord);
 
-    $('#navCenterClose').addEventListener('click', closeNavCenter);
-    $('#navGrid').addEventListener('click', function (event) {
-      var link = event.target.closest('[data-embedded-site]');
-      if (!link) return;
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1) return;
-      event.preventDefault();
-      openEmbeddedSite(link.href);
-    });
-    $('#devCoinForm').addEventListener('submit', function (event) {
-      event.preventDefault();
-      var input = $('#devCoinAmount');
-      grantDeveloperCoins(input.value, input);
-      input.value = '';
-    });
-    var devShopToggle = $('#devShopToggle');
-    if (devShopToggle) {
-      devShopToggle.addEventListener('click', function () {
-        setShopUnlocked(!isShopUnlocked());
-      });
-    }
-    $$('[data-dev-coins]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        grantDeveloperCoins(button.getAttribute('data-dev-coins'), button);
-      });
-    });
-    $('#embeddedBrowserClose').addEventListener('click', closeEmbeddedSite);
-    $('#embeddedBrowserReload').addEventListener('click', function () {
-      var frame = $('#embeddedBrowserFrame');
-      $('#embeddedBrowserStatus').hidden = false;
-      frame.src = frame.getAttribute('src');
-    });
-    $('#embeddedBrowserFrame').addEventListener('load', function () {
-      if (!$('#embeddedBrowser').hidden && this.src !== 'about:blank') $('#embeddedBrowserStatus').hidden = true;
-    });
-    $('#navEngineTabs').addEventListener('click', function (event) {
-      var button = event.target.closest('button[data-engine]');
-      if (button) setNavEngine(button.getAttribute('data-engine'));
-    });
-    $('#navSearchForm').addEventListener('submit', function (event) {
-      event.preventDefault();
-      submitNavSearch();
-    });
-
     $('#checkinBtn').addEventListener('click', function () { doCheckin(this); });
     $('#shopCheckinBtn').addEventListener('click', function () { doCheckin(this); });
     function resetShopList() {
@@ -3015,6 +2979,81 @@
 
 
   // ─────────────────────────────────────────────────────
+  // Hidden developer dock (markup is decoded and injected on demand)
+  // ─────────────────────────────────────────────────────
+  var DEV_KEY = 'Zq4#Lm8$';
+  var devMounted = {};
+  var devHost = null;
+
+  function devDecode(value) {
+    if (!value) return '';
+    try {
+      var raw = atob(value);
+      var bytes = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i) ^ DEV_KEY.charCodeAt(i % DEV_KEY.length);
+      return new TextDecoder('utf-8').decode(bytes);
+    } catch (err) { return ''; }
+  }
+
+  function mountDevCss() {
+    if (devMounted.css) return;
+    var data = window.__k9 || {};
+    var css = devDecode(data.css);
+    if (!css) return;
+    var style = document.createElement('style');
+    style.id = 'devStyles';
+    style.textContent = css;
+    document.head.appendChild(style);
+    devMounted.css = true;
+  }
+
+  function mountDevPart(name) {
+    if (devMounted[name]) return true;
+    var data = window.__k9 || {};
+    var markup = devDecode(data[name]);
+    if (!markup) return false;
+    mountDevCss();
+    if (!devHost) {
+      devHost = document.createElement('div');
+      devHost.id = 'devHost';
+      document.body.appendChild(devHost);
+    }
+    devHost.insertAdjacentHTML('beforeend', markup);
+    devMounted[name] = true;
+    return true;
+  }
+
+  function ensureDevGate() {
+    if (!mountDevPart('gate')) return null;
+    if (!devMounted.gateBound) {
+      bindDevGate();
+      devMounted.gateBound = true;
+    }
+    return $('#devGate');
+  }
+
+  function openDeveloperDock() {
+    if (!mountDevPart('nav')) return;
+    if (!devMounted.navBound) {
+      bindDevNav();
+      devMounted.navBound = true;
+    }
+    openNavCenter();
+  }
+
+  function openNovelDock() {
+    if (!mountDevPart('novel')) {
+      toast('阅读器组件缺失。', { icon: '📖' });
+      return;
+    }
+    if (!devMounted.novelBound) {
+      bindNovelReader();
+      devMounted.novelBound = true;
+    }
+    openNovel();
+  }
+
+  // ─────────────────────────────────────────────────────
   // Hidden developer navigation center
   // ─────────────────────────────────────────────────────
   function renderDevTools() {
@@ -3050,6 +3089,7 @@
   function openEmbeddedSite(url) {
     var frame = $('#embeddedBrowserFrame');
     var panel = $('#embeddedBrowser');
+    if (!frame || !panel) return;
     var engine = NAV_ENGINES.video || {};
     var address = url || engine.url || 'about:blank';
     panel.hidden = false;
@@ -3063,10 +3103,12 @@
 
   function closeEmbeddedSite() {
     var panel = $('#embeddedBrowser');
-    if (panel.hidden) return;
+    if (!panel || panel.hidden) return;
     panel.hidden = true;
-    $('#embeddedBrowserFrame').src = 'about:blank';
-    $('#navCenterClose').focus({ preventScroll: true });
+    var frame = $('#embeddedBrowserFrame');
+    if (frame) frame.src = 'about:blank';
+    var close = $('#navCenterClose');
+    if (close) close.focus({ preventScroll: true });
   }
 
   function renderNavLinks() {
@@ -3104,14 +3146,16 @@
   }
 
   function openNavCenter() {
+    var panel = $('#navCenter');
+    if (!panel) return;
     disarmDevAccess();
     if (runtime.activeSheet) closeSheet(true);
     renderNavEngines();
     renderNavLinks();
     renderDevTools();
     setNavEngine(runtime.navEngine);
-    $('#navCenter').hidden = false;
-    $('#navCenter').scrollTop = 0;
+    panel.hidden = false;
+    panel.scrollTop = 0;
     updateBodyLock();
     window.setTimeout(function () {
       var close = $('#navCenterClose');
@@ -3120,9 +3164,10 @@
   }
 
   function closeNavCenter() {
-    if ($('#navCenter').hidden) return;
+    var panel = $('#navCenter');
+    if (!panel || panel.hidden) return;
     closeEmbeddedSite();
-    $('#navCenter').hidden = true;
+    panel.hidden = true;
     updateBodyLock();
     var brand = $('.brand');
     if (brand) {
@@ -3149,6 +3194,7 @@
   function armDevAccess() {
     runtime.devArmed = true;
     runtime.devTaps = 0;
+    mountDevCss();
     $('#brandMark').classList.add('is-armed');
     haptic([10, 26, 10]);
     window.clearTimeout(runtime.devDisarmTimer);
@@ -3166,14 +3212,79 @@
     if (mark) mark.classList.remove('is-armed');
   }
 
-  function bindDevAccess() {
-    var mark = $('#brandMark');
-    var sub = $('#brandSub');
-    var brand = $('.brand');
-    if (!mark || !sub || !brand) return;
+  function bindDevNav() {
+    var close = $('#navCenterClose');
+    if (close) close.addEventListener('click', closeNavCenter);
+    var grid = $('#navGrid');
+    if (grid) {
+      grid.addEventListener('click', function (event) {
+        var link = event.target.closest('[data-embedded-site]');
+        if (!link) return;
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1) return;
+        event.preventDefault();
+        openEmbeddedSite(link.href);
+      });
+    }
+    var coinForm = $('#devCoinForm');
+    if (coinForm) {
+      coinForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var input = $('#devCoinAmount');
+        grantDeveloperCoins(input.value, input);
+        input.value = '';
+      });
+    }
+    var devShopToggle = $('#devShopToggle');
+    if (devShopToggle) {
+      devShopToggle.addEventListener('click', function () {
+        setShopUnlocked(!isShopUnlocked());
+      });
+    }
+    $$('[data-dev-coins]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        grantDeveloperCoins(button.getAttribute('data-dev-coins'), button);
+      });
+    });
+    var frame = $('#embeddedBrowserFrame');
+    var panel = $('#embeddedBrowser');
+    var back = $('#embeddedBrowserClose');
+    if (back) back.addEventListener('click', closeEmbeddedSite);
+    var reload = $('#embeddedBrowserReload');
+    if (reload) {
+      reload.addEventListener('click', function () {
+        if (!frame) return;
+        $('#embeddedBrowserStatus').hidden = false;
+        frame.src = frame.getAttribute('src');
+      });
+    }
+    if (frame) {
+      frame.addEventListener('load', function () {
+        if (panel && !panel.hidden && this.src !== 'about:blank') $('#embeddedBrowserStatus').hidden = true;
+      });
+    }
+    var tabs = $('#navEngineTabs');
+    if (tabs) {
+      tabs.addEventListener('click', function (event) {
+        var button = event.target.closest('button[data-engine]');
+        if (button) setNavEngine(button.getAttribute('data-engine'));
+      });
+    }
+    var form = $('#navSearchForm');
+    if (form) {
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        submitNavSearch();
+      });
+    }
+    var novelBtn = $('#devNovelBtn');
+    if (novelBtn) novelBtn.addEventListener('click', openNovelDock);
+  }
+
+  function bindDevGate() {
     var gate = $('#devGate');
     var password = $('#devPassword');
     var error = $('#devGateError');
+    if (!gate || !password || !error) return;
     $('#devCancel').addEventListener('click', function () { gate.close(); });
     gate.addEventListener('close', function () {
       password.value = '';
@@ -3191,7 +3302,7 @@
         var hash = Array.from(new Uint8Array(digest), function (n) { return n.toString(16).padStart(2, '0'); }).join('');
         if (hash === '384fde3636e6e01e0194d2976d8f26410af3e846e573379cb1a09e2f0752d8cc') {
           gate.close();
-          openNavCenter();
+          openDeveloperDock();
         } else {
           error.textContent = '密码错误，请重新输入。';
         }
@@ -3202,6 +3313,13 @@
         if (gate.open) password.focus();
       }
     });
+  }
+
+  function bindDevAccess() {
+    var mark = $('#brandMark');
+    var sub = $('#brandSub');
+    var brand = $('.brand');
+    if (!mark || !sub || !brand) return;
 
     brand.addEventListener('click', function (event) {
       if (runtime.suppressBrandClick) {
@@ -3221,7 +3339,8 @@
       runtime.devTapTimer = window.setTimeout(function () { runtime.devTaps = 0; }, 1500);
       if (runtime.devTaps >= 3) {
         disarmDevAccess();
-        gate.showModal();
+        var gate = ensureDevGate();
+        if (gate) gate.showModal();
       }
     }, true);
 
@@ -3256,8 +3375,10 @@
   }
 
   function handleGlobalKeydown(event) {
-    if ($('#devGate').open) return;
-    if (!$('#novelReader').hidden) {
+    var gate = $('#devGate');
+    if (gate && gate.open) return;
+    var novelReader = $('#novelReader');
+    if (novelReader && !novelReader.hidden) {
       if (event.key === 'Escape') {
         event.preventDefault();
         if (!$('#novelToc').hidden) $('#novelToc').hidden = true;
@@ -3268,14 +3389,15 @@
       if (event.key === 'ArrowRight') { event.preventDefault(); goNovelChapter(1); return; }
       return;
     }
-    if (!$('#navCenter').hidden) {
+    var navCenter = $('#navCenter');
+    if (navCenter && !navCenter.hidden) {
       if (event.key === 'Escape') {
         closeNavCenter();
         event.preventDefault();
         return;
       }
       if (event.key === 'Tab') {
-        var nav = $('#navCenter');
+        var nav = navCenter;
         var navFocusable = $$('button, input, a[href], [tabindex="0"]', nav).filter(function (el) {
           return !el.disabled && el.offsetParent !== null;
         });
@@ -3717,7 +3839,6 @@
     bindEvents();
     initializePomodoro();
     bindDevAccess();
-    bindNovelReader();
     checkBadges(true);
     renderSettings();
     var initial = (location.hash || '').replace('#', '');

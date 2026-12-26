@@ -247,7 +247,7 @@
           <div class="quick-stat">
             <span class="quick-icon mint"><svg class="icon"><use href="#i-check"/></svg></span>
             <span><small>已掌握</small><b><i id="masteredCount">0</i><em id="masteredTotal">/3,940</em></b></span>
-            <span class="quick-note" id="masteredNote">掌握 5 次复习即点亮</span>
+            <span class="quick-note" id="masteredNote">答对 4 轮即点亮</span>
           </div>
           <div class="quick-stat">
             <span class="quick-icon violet"><svg class="icon"><use href="#i-refresh"/></svg></span>
@@ -405,8 +405,7 @@
         </div>
       </section>
 
-
-      <!-- ══════════════ 商店 ══════════════ -->
+<!-- ══════════════ 商店 ══════════════ -->
       <section class="view view-shop" id="view-shop" aria-labelledby="shopTitle" hidden>
         <div class="page-heading shop-heading">
           <div>
@@ -797,138 +796,6 @@
     <button class="primary-button sheet-study-button" id="sheetStudyBtn" type="button">加入今日复习 <svg class="icon"><use href="#i-arrow"/></svg></button>
   </aside>
 
-  <!-- 开发者导航中心：运行时通过隐藏手势打开 -->
-  <dialog id="devGate" aria-labelledby="devGateTitle">
-    <form id="devGateForm" autocomplete="off">
-      <h2 id="devGateTitle">开发者验证</h2>
-      <input id="devPassword" type="password" inputmode="numeric" aria-label="开发者密码" placeholder="请输入密码" aria-describedby="devGateError" autocomplete="off" required autofocus />
-      <p id="devGateError" role="alert"></p>
-      <div class="dev-gate-actions">
-        <button type="button" class="secondary-button" id="devCancel">取消</button>
-        <button type="submit" class="primary-button">验证</button>
-      </div>
-    </form>
-  </dialog>
-  <section class="nav-center" id="navCenter" role="dialog" aria-modal="true" aria-labelledby="navCenterTitle" hidden>
-    <div class="nav-center-shell">
-      <header class="nav-center-head">
-        <div>
-          <span class="section-kicker">DEVELOPER DOCK</span>
-          <h2 id="navCenterTitle">网页导航中心</h2>
-          <p>开发者快捷入口与站内工具。</p>
-        </div>
-        <button class="nav-center-close" id="navCenterClose" type="button" aria-label="关闭导航中心"><svg class="icon"><use href="#i-close"/></svg></button>
-      </header>
-
-      <div class="nav-search-card">
-        <div class="nav-engine-tabs" id="navEngineTabs" role="group" aria-label="选择搜索引擎"></div>
-        <form class="nav-search-form" id="navSearchForm">
-          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-          <input id="navSearchInput" type="search" autocomplete="off" enterkeyhint="search" placeholder="输入关键词搜索…" aria-label="搜索内容" />
-          <button type="submit">前往 <svg class="icon"><use href="#i-arrow"/></svg></button>
-        </form>
-      </div>
-
-      <section class="dev-tools" aria-labelledby="devToolsTitle">
-        <div class="nav-section-head">
-          <span id="devToolsTitle">开发者工具</span>
-          <small>仅验证后可操作</small>
-        </div>
-        <div class="dev-coin-card">
-          <div class="dev-coin-balance">
-            <span>当前金币</span>
-            <b id="devCoinBalance">0</b>
-          </div>
-          <div class="dev-coin-quick">
-            <button type="button" data-dev-coins="100">+100</button>
-            <button type="button" data-dev-coins="1000">+1,000</button>
-            <button type="button" data-dev-coins="10000">+10,000</button>
-          </div>
-          <form class="dev-coin-form" id="devCoinForm">
-            <input id="devCoinAmount" type="number" inputmode="numeric" min="1" max="10000000" step="1" placeholder="输入金币数量" aria-label="要添加的金币数量" />
-            <button type="submit">增加金币</button>
-          </form>
-        </div>
-        <div class="dev-shop-row">
-          <span><b>头像商店入口</b><small>默认关闭，仅对开发者显示</small></span>
-          <button class="toggle" id="devShopToggle" type="button" role="switch" aria-checked="false" aria-label="头像商店入口"><span></span></button>
-        </div>
-        <div class="dev-shop-row dev-novel-row">
-          <span><b>小说阅读器</b><small id="devNovelMeta">内置长篇 · 分章阅读</small></span>
-          <button class="dev-open-btn" id="devNovelBtn" type="button">打开</button>
-        </div>
-      </section>
-
-      <div class="nav-section">
-        <div class="nav-section-head">
-          <span>常用站点</span>
-          <small>站内打开</small>
-        </div>
-        <div class="nav-grid" id="navGrid"></div>
-      </div>
-
-      <footer class="nav-center-foot">
-        <span><svg class="icon"><use href="#i-spark"/></svg> 开发者隐藏面板</span>
-        <span>其他站点在新标签页打开，不收集数据</span>
-      </footer>
-    </div>
-    <section class="embedded-browser" id="embeddedBrowser" aria-label="站内浏览器" hidden>
-      <header class="embedded-browser-bar">
-        <button class="embedded-browser-back" id="embeddedBrowserClose" type="button" aria-label="返回开发者工具"><svg class="icon"><use href="#i-arrow"/></svg><span>返回</span></button>
-        <div class="embedded-browser-address"><b id="embeddedBrowserTitle">站内浏览</b><small id="embeddedBrowserAddress"></small></div>
-        <button class="embedded-browser-reload" id="embeddedBrowserReload" type="button">重新载入</button>
-      </header>
-      <div class="embedded-browser-stage">
-        <div class="embedded-browser-status" id="embeddedBrowserStatus">正在载入…</div>
-        <iframe id="embeddedBrowserFrame" title="站内页面" src="about:blank" allow="autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write" referrerpolicy="no-referrer-when-downgrade" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-presentation"></iframe>
-      </div>
-    </section>
-  </section>
-
-
-  <!-- 小说阅读器：开发者面板内打开，分章阅读 -->
-  <section class="novel-reader" id="novelReader" role="dialog" aria-modal="true" aria-labelledby="novelBookTitle" hidden>
-    <div class="novel-shell">
-      <header class="novel-bar">
-        <button class="novel-icon-btn" id="novelBack" type="button" aria-label="关闭阅读器"><svg class="icon"><use href="#i-arrow"/></svg></button>
-        <div class="novel-bar-copy">
-          <b id="novelBookTitle">内置小说</b>
-          <small id="novelBarMeta">正在载入…</small>
-        </div>
-        <button class="novel-icon-btn" id="novelFontBtn" type="button" aria-label="调整字号" title="字号"><span class="novel-font-label">A</span></button>
-        <button class="novel-icon-btn" id="novelThemeBtn" type="button" aria-label="切换夜间模式" title="夜间模式"><svg class="icon"><use href="#i-spark"/></svg></button>
-        <button class="novel-icon-btn" id="novelTocBtn" type="button" aria-label="打开目录" title="目录"><svg class="icon"><use href="#i-library"/></svg></button>
-      </header>
-      <div class="novel-scroll" id="novelScroll" tabindex="0">
-        <div class="novel-page">
-          <h1 id="novelChapterTitle">正在展开书页…</h1>
-          <article class="novel-text" id="novelText"></article>
-          <div class="novel-end" id="novelEnd">
-            <span>本章完</span>
-            <button id="novelEndNext" type="button">下一章</button>
-          </div>
-        </div>
-      </div>
-      <footer class="novel-foot">
-        <button class="novel-nav-btn" id="novelPrev" type="button">上一章</button>
-        <div class="novel-progress">
-          <span id="novelProgressText">0%</span>
-          <i class="novel-progress-track"><b id="novelProgressBar"></b></i>
-        </div>
-        <button class="novel-nav-btn" id="novelNext" type="button">下一章</button>
-      </footer>
-      <aside class="novel-toc" id="novelToc" hidden>
-        <header>
-          <b>目录</b>
-          <span id="novelTocCount">0 章</span>
-          <button id="novelTocClose" type="button" aria-label="关闭目录"><svg class="icon"><use href="#i-close"/></svg></button>
-        </header>
-        <div class="novel-toc-search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="novelTocSearch" type="search" autocomplete="off" placeholder="搜索章节" aria-label="搜索章节" /></div>
-        <ol id="novelTocList"></ol>
-      </aside>
-    </div>
-  </section>
-
   <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
   <canvas class="confetti-canvas" id="confettiCanvas" aria-hidden="true"></canvas>
 
@@ -940,6 +807,7 @@
   <noscript><div class="noscript">请开启 JavaScript 后使用词跃 CET。</div></noscript>
   <script src="words.js"></script>
   <script src="avatars.js"></script>
+  <script src="pack.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
